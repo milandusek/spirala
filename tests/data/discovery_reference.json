@@ -1,0 +1,615 @@
+[
+ [
+  "homeassistant/sensor/spirala_heatpump/temperature_1/config",
+  {
+   "name": "Spirála teplota akumulace 1",
+   "unique_id": "spirala_heatpump_temperature_1",
+   "object_id": "spirala_heatpump_temperature_1",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['temperature_1'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "unit_of_measurement": "°C",
+   "device_class": "temperature",
+   "state_class": "measurement",
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/temperature_tuv/config",
+  {
+   "name": "Spirála teplota TUV",
+   "unique_id": "spirala_heatpump_temperature_tuv",
+   "object_id": "spirala_heatpump_temperature_tuv",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['temperature_tuv'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "unit_of_measurement": "°C",
+   "device_class": "temperature",
+   "state_class": "measurement",
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/temperature_outside/config",
+  {
+   "name": "Spirála teplota venkovní",
+   "unique_id": "spirala_heatpump_temperature_outside",
+   "object_id": "spirala_heatpump_temperature_outside",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['temperature_outside'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "unit_of_measurement": "°C",
+   "device_class": "temperature",
+   "state_class": "measurement",
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/input_cold_water/config",
+  {
+   "name": "Spirála vstupní voda primáru",
+   "unique_id": "spirala_heatpump_input_cold_water",
+   "object_id": "spirala_heatpump_input_cold_water",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['input_cold_water'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "unit_of_measurement": "°C",
+   "device_class": "temperature",
+   "state_class": "measurement",
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/output_cold_water/config",
+  {
+   "name": "Spirála výstupní voda primáru",
+   "unique_id": "spirala_heatpump_output_cold_water",
+   "object_id": "spirala_heatpump_output_cold_water",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['output_cold_water'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "unit_of_measurement": "°C",
+   "device_class": "temperature",
+   "state_class": "measurement",
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/input_hot_water/config",
+  {
+   "name": "Spirála zpátečka topné vody",
+   "unique_id": "spirala_heatpump_input_hot_water",
+   "object_id": "spirala_heatpump_input_hot_water",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['input_hot_water'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "unit_of_measurement": "°C",
+   "device_class": "temperature",
+   "state_class": "measurement",
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/output_hot_water/config",
+  {
+   "name": "Spirála výstup topné vody",
+   "unique_id": "spirala_heatpump_output_hot_water",
+   "object_id": "spirala_heatpump_output_hot_water",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['output_hot_water'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "unit_of_measurement": "°C",
+   "device_class": "temperature",
+   "state_class": "measurement",
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/compresor_temperature/config",
+  {
+   "name": "Spirála teplota výstupu kompr.",
+   "unique_id": "spirala_heatpump_compresor_temperature",
+   "object_id": "spirala_heatpump_compresor_temperature",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['compresor_temperature'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "unit_of_measurement": "°C",
+   "device_class": "temperature",
+   "state_class": "measurement",
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/requested_temperature_1/config",
+  {
+   "name": "Spirála žádaná teplota okruhu 1",
+   "unique_id": "spirala_heatpump_requested_temperature_1",
+   "object_id": "spirala_heatpump_requested_temperature_1",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['requested_temperature_1'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "unit_of_measurement": "°C",
+   "device_class": "temperature",
+   "state_class": "measurement",
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/requested_temperature_tuv/config",
+  {
+   "name": "Spirála žádaná teplota TUV",
+   "unique_id": "spirala_heatpump_requested_temperature_tuv",
+   "object_id": "spirala_heatpump_requested_temperature_tuv",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['requested_temperature_tuv'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "unit_of_measurement": "°C",
+   "device_class": "temperature",
+   "state_class": "measurement",
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/requested_temperature_space_1/config",
+  {
+   "name": "Spirála žádaná teplota prostoru 1",
+   "unique_id": "spirala_heatpump_requested_temperature_space_1",
+   "object_id": "spirala_heatpump_requested_temperature_space_1",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['requested_temperature_space_1'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "unit_of_measurement": "°C",
+   "device_class": "temperature",
+   "state_class": "measurement",
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/max_performance/config",
+  {
+   "name": "Spirála žádané omezení výkonu",
+   "unique_id": "spirala_heatpump_max_performance",
+   "object_id": "spirala_heatpump_max_performance",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['max_performance'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "unit_of_measurement": "%",
+   "state_class": "measurement",
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/performance/config",
+  {
+   "name": "Spirála skutečný výkon",
+   "unique_id": "spirala_heatpump_performance",
+   "object_id": "spirala_heatpump_performance",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['performance'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "unit_of_measurement": "%",
+   "state_class": "measurement",
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/requested_performance/config",
+  {
+   "name": "Spirála žádaný výkon z FVE",
+   "unique_id": "spirala_heatpump_requested_performance",
+   "object_id": "spirala_heatpump_requested_performance",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['requested_performance'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "unit_of_measurement": "%",
+   "state_class": "measurement",
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/expansion_ventil/config",
+  {
+   "name": "Spirála vstřikovací ventil",
+   "unique_id": "spirala_heatpump_expansion_ventil",
+   "object_id": "spirala_heatpump_expansion_ventil",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['expansion_ventil'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "unit_of_measurement": "%",
+   "state_class": "measurement",
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/circulation_pump_hot_water/config",
+  {
+   "name": "Spirála výkon teplé oběhovky",
+   "unique_id": "spirala_heatpump_circulation_pump_hot_water",
+   "object_id": "spirala_heatpump_circulation_pump_hot_water",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['circulation_pump_hot_water'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "unit_of_measurement": "%",
+   "state_class": "measurement",
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/circulation_pump_cold_water/config",
+  {
+   "name": "Spirála výkon studené oběhovky",
+   "unique_id": "spirala_heatpump_circulation_pump_cold_water",
+   "object_id": "spirala_heatpump_circulation_pump_cold_water",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['circulation_pump_cold_water'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "unit_of_measurement": "%",
+   "state_class": "measurement",
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/state_tuv/config",
+  {
+   "name": "Spirála povolení ohřevu TUV",
+   "unique_id": "spirala_heatpump_state_tuv",
+   "object_id": "spirala_heatpump_state_tuv",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['state_tuv'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/state/config",
+  {
+   "name": "Spirála stav",
+   "unique_id": "spirala_heatpump_state",
+   "object_id": "spirala_heatpump_state",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['state'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/state_text/config",
+  {
+   "name": "Spirála stav text",
+   "unique_id": "spirala_heatpump_state_text",
+   "object_id": "spirala_heatpump_state_text",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['state_text'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/active_circuit/config",
+  {
+   "name": "Spirála aktivní okruh",
+   "unique_id": "spirala_heatpump_active_circuit",
+   "object_id": "spirala_heatpump_active_circuit",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['active_circuit'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/stop_reason_text/config",
+  {
+   "name": "Spirála důvod nezapínání",
+   "unique_id": "spirala_heatpump_stop_reason_text",
+   "object_id": "spirala_heatpump_stop_reason_text",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['stop_reason_text'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/error_code/config",
+  {
+   "name": "Spirála kód chyby",
+   "unique_id": "spirala_heatpump_error_code",
+   "object_id": "spirala_heatpump_error_code",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['error_code'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/error_text/config",
+  {
+   "name": "Spirála chyba",
+   "unique_id": "spirala_heatpump_error_text",
+   "object_id": "spirala_heatpump_error_text",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['error_text'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/eeprom_writes_today/config",
+  {
+   "name": "Spirála zápisy EEPROM dnes",
+   "unique_id": "spirala_heatpump_eeprom_writes_today",
+   "object_id": "spirala_heatpump_eeprom_writes_today",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['eeprom_writes_today'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "state_class": "measurement",
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/relays/config",
+  {
+   "name": "Spirála sepnutá relé",
+   "unique_id": "spirala_heatpump_relays",
+   "object_id": "spirala_heatpump_relays",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['relays'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/inputs/config",
+  {
+   "name": "Spirála aktivní vstupy",
+   "unique_id": "spirala_heatpump_inputs",
+   "object_id": "spirala_heatpump_inputs",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['inputs'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
+ ]
+]
