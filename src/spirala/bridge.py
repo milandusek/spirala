@@ -20,6 +20,7 @@ from typing import Any
 from spirala.device import Spirala
 from spirala.eeprom import EEPROM_DBS, EepromBudget, PowerLossRestorer
 from spirala.ha_discovery import discovery_messages
+from spirala.modbus import Modbus
 from spirala.snapshot import build_full, build_snapshot
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,19 @@ VERIFY_TOLERANCE = 1 / 32
 VERIFY_INTERVAL_S = 1.5
 VERIFY_POLLS_EEPROM = 6  # zápis EEPROM registru se promítne za > 1,5 s
 WRITE_ATTEMPTS = 2
+_DISCRETE_FLAGS = frozenset({"u8", "u16", "i8", "bool"})
+
+
+def _canonical_value(db: int, value):
+    raw = Spirala.encode_for_address(db, value)
+    expected = Spirala.decode_for_address(db, raw)
+    defn = Spirala._constant_def(db)
+    if defn is not None and defn.get("decode", "u8") in _DISCRETE_FLAGS:
+        if abs(float(value) - float(expected)) > VERIFY_TOLERANCE:
+            raise ValueError(
+                f"db {db} {defn['name']}: hodnota {value} není přesná pro kódování {defn.get('decode', 'u8')}"
+            )
+    return expected
 
 
 class SpiralaBridge:
@@ -64,6 +78,7 @@ class SpiralaBridge:
         discovery: str = "all",
         discovery_prefix: str = "homeassistant",
         verify_sleep: Callable[[float], None] = time.sleep,
+        offline_after_failures: int = 3,
     ):
         self.executor = executor
         self.publish = publish
@@ -74,12 +89,17 @@ class SpiralaBridge:
         self.discovery = discovery
         self.discovery_prefix = discovery_prefix
         self.verify_sleep = verify_sleep
+        self.offline_after_failures = offline_after_failures
         self.availability_topic = f"{self.prefix}/status"
         self.set_topic_filter = f"{self.prefix}/set/#"
         self.last_snapshot: dict | None = None
         self.last_full: dict | None = None
         self._budget = EepromBudget(max_per_day=eeprom_max_per_day, tz=tz, state_path=state_path)
         self._budget_lock = threading.Lock()
+        self._write_lock = threading.Lock()
+        self._poll_lock = threading.Lock()
+        self._poll_failures = 0
+        self._marked_offline = False
         self._restorer = PowerLossRestorer()
         discovery_messages("x", "x", mode=discovery)  # chybný režim → ValueError hned při startu
 
@@ -103,18 +123,44 @@ class SpiralaBridge:
 
     # ---------- MQTT ----------
     def on_connect(self) -> None:
-        self.publish(self.availability_topic, ONLINE, True)
+        with self._poll_lock:
+            state = OFFLINE if self._marked_offline else ONLINE
+            self.publish(self.availability_topic, state, True)
         for topic, cfg in discovery_messages(
             self.prefix, self.availability_topic, mode=self.discovery, discovery_prefix=self.discovery_prefix
         ):
             self.publish(topic, cfg, True)
+
+    def _on_poll_failure(self) -> None:
+        with self._poll_lock:
+            self._poll_failures += 1
+            if (
+                self.offline_after_failures > 0
+                and not self._marked_offline
+                and self._poll_failures >= self.offline_after_failures
+            ):
+                self._marked_offline = True
+                logger.warning(
+                    "Spirala unreachable after %d consecutive polls – publishing offline", self._poll_failures
+                )
+                self.publish(self.availability_topic, OFFLINE, True)
+
+    def _on_poll_success(self) -> None:
+        with self._poll_lock:
+            self._poll_failures = 0
+            if self._marked_offline:
+                self._marked_offline = False
+                logger.info("Spirala reachable again – publishing online")
+                self.publish(self.availability_topic, ONLINE, True)
 
     def poll(self) -> dict | None:
         try:
             snap = self.executor(lambda c: build_snapshot(Spirala(c, unit=self.unit, retries=3)), PRIO_HIGH)
         except Exception:
             logger.exception("Spirala snapshot read failed")
+            self._on_poll_failure()
             return None
+        self._on_poll_success()
         snap["eeprom_writes_today"] = self.eeprom_writes_today()
         self.last_snapshot = snap
         self.publish(self.prefix, snap, True)
@@ -127,9 +173,16 @@ class SpiralaBridge:
             logger.exception("Spirala full dump failed")
             return None
         self.last_full = full
-        for db, value in self._restorer.actions(time.time(), full):
+        now_mono = time.monotonic()
+        restored_any = False
+        for db, value in self._restorer.actions(now_mono, full):
             logger.warning("[power-loss] db %d = 0 after Spirala restart → restoring %s", db, value)
-            self.write(db, value, critical=True)
+            ok = self.write(db, value, critical=True)
+            self._restorer.mark_result(db, time.monotonic(), ok)
+            if ok:
+                restored_any = True
+        if restored_any:
+            self.poll()
         return full
 
     def handle_set(self, db: int | str, payload: str) -> bool:
@@ -152,7 +205,7 @@ class SpiralaBridge:
             logger.warning("[set] rejected db %d = %r (allowed %s–%s)", db, payload, lo, hi)
             return False
         try:
-            Spirala.__new__(Spirala).encode_for_address(db, value)
+            _canonical_value(db, value)
         except ValueError as e:
             logger.warning("[set] rejected db %d = %r: %s", db, payload, e)
             return False
@@ -163,34 +216,43 @@ class SpiralaBridge:
         return ok
 
     # ---------- zápis s ověřením ----------
+    def _read_single(self, db: int) -> int:
+        return self.executor(
+            lambda c: Modbus(c, unit=self.unit, retries=3).fetch_holding_registers_data(db, 1)[0],
+            PRIO_CRITICAL,
+        )
+
+    def _write_single(self, db: int, value) -> None:
+        self.executor(
+            lambda c: Spirala(c, unit=self.unit, retries=3).set_property(db, value),
+            PRIO_CRITICAL,
+        )
+
+    @staticmethod
+    def _matches_raw(db: int, raw: int, expected) -> tuple[bool, Any]:
+        actual = Spirala.decode_for_address(db, raw)
+        return actual is not None and abs(float(actual) - float(expected)) <= VERIFY_TOLERANCE, actual
+
     def write(self, db: int, value: float, critical: bool = False) -> bool:
         """Zapíše registr a ověří zpětným čtením (bez kontroly allowed_set / set_limits).
 
         Když registr hodnotu už má, nezapisuje se. Každý pokus o zápis do EEPROM registru se počítá.
+        Čekání mezi ověřovacími čteními probíhá mimo `executor`, aby neblokovalo sdílenou sběrnici.
         """
-        try:
-            return bool(self.executor(lambda c: self._set_and_verify(c, db, value, critical), PRIO_CRITICAL))
-        except Exception:
-            logger.exception("write db %d = %s failed", db, value)
-            return False
-
-    def _matches(self, spirala: Spirala, db: int, value) -> tuple[bool, Any]:
-        actual = spirala.decode_for_address(db, spirala.getRawValue(db))
-        return actual is not None and abs(float(actual) - float(value)) <= VERIFY_TOLERANCE, actual
-
-    def _set_and_verify(self, client, db: int, value, critical: bool) -> bool:
-        spirala = Spirala(client, unit=self.unit, retries=3)
-        if db not in spirala._WRITEABLE_ADDRESSES:
+        if db not in Spirala._WRITEABLE_ADDRESSES:
             logger.warning("write db=%d rejected: register is not writable", db)
             return False
         try:
-            spirala.encode_for_address(db, value)
+            expected = _canonical_value(db, value)
         except ValueError as e:
             logger.warning("write db=%d rejected: %s", db, e)
             return False
-        spirala.refresh()
+        with self._write_lock:
+            return self._write_locked(db, value, expected, critical)
+
+    def _write_locked(self, db: int, value, expected, critical: bool) -> bool:
         try:
-            same, _ = self._matches(spirala, db, value)
+            same, _ = self._matches_raw(db, self._read_single(db), expected)
         except Exception as e:
             if db in EEPROM_DBS:
                 logger.warning("pre-read failed db=%d: %s – no blind EEPROM write", db, e)
@@ -199,22 +261,42 @@ class SpiralaBridge:
             same = False
         if same:
             return True
-        actual = None
+        polls = VERIFY_POLLS_EEPROM if db in EEPROM_DBS else 1
         for attempt in range(1, WRITE_ATTEMPTS + 1):
             if not self._eeprom_take(db, value, critical):
                 return False
             try:
-                spirala.set_property(db, value)
+                self._write_single(db, value)
             except (PermissionError, ValueError) as e:
                 logger.warning("write db=%d rejected: %s", db, e)
                 return False
-            for _ in range(VERIFY_POLLS_EEPROM if db in EEPROM_DBS else 1):
+            except Exception:
+                logger.exception("write db %d = %s failed (attempt %d)", db, value, attempt)
+                return False
+            actual = None
+            last_read_ok = False
+            for _ in range(polls):
                 self.verify_sleep(VERIFY_INTERVAL_S)
-                spirala.refresh()
-                same, actual = self._matches(spirala, db, value)
+                try:
+                    same, actual = self._matches_raw(db, self._read_single(db), expected)
+                except Exception as e:
+                    last_read_ok = False
+                    logger.warning("verify read failed db=%d: %s", db, e)
+                    continue
+                last_read_ok = True
                 if same:
                     return True
+            if not last_read_ok:
+                logger.warning(
+                    "verify read did not succeed db=%d attempt=%d – aborting%s",
+                    db,
+                    attempt,
+                    " (no blind EEPROM retry)" if db in EEPROM_DBS else "",
+                )
+                if db in EEPROM_DBS:
+                    return False
+                continue
             logger.warning(
-                "verify mismatch db=%d attempt=%d expected=%s actual=%s", db, attempt, value, actual
+                "verify mismatch db=%d attempt=%d expected=%s actual=%s", db, attempt, expected, actual
             )
         return False

@@ -33,9 +33,19 @@ def test_snapshot_sentinel_is_none(fake_client):
     assert build_snapshot(Spirala(fake_client))["temperature_outside"] is None
 
 
+def test_snapshot_pumps_match_register_map(fake_client):
+    fake_client.regs.update({32: 40, 33: 80})  # db 32 = studená, db 33 = teplá
+    s = build_snapshot(Spirala(fake_client))
+    assert s["circulation_pump_cold_water"] == 40
+    assert s["circulation_pump_hot_water"] == 80
+
+
 def test_full_has_variables_constants_raw(fake_client):
-    fake_client.regs[135] = 254
+    fake_client.regs.update({14: int(28.75 * 256), 36: 0x0001, 37: 0x0005, 38: 0x3333, 39: 0x3333, 135: 254})
     f = build_full(Spirala(fake_client))
     assert f["constants"]["posun_krivky_1"] == -1.0
     assert f["variables"]["zadana_teplota_prostoru_1"]["address"] == 21
+    assert f["variables"]["teplota_vystupu_kompresoru"]["value"] == 57.5
+    assert f["variables"]["pocet_startu"]["value"] == 65541
+    assert f["variables"]["celkova_doba_chodu_stroje"]["value"] is None
     assert len(f["raw_data"]) == 200

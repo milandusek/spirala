@@ -6,9 +6,10 @@ import json
 import logging
 import os
 import signal
+import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 
 from spirala.bridge import OFFLINE, SpiralaBridge
@@ -42,12 +43,18 @@ def make_callbacks(bridge, limiter: TokenBucket, run: Callable[[Callable[[], Non
     set_prefix = bridge.set_topic_filter[:-1]  # "<prefix>/set/"
 
     def on_connect(client, userdata, flags, reason_code, properties):
+        if getattr(reason_code, "is_failure", reason_code != 0):
+            logger.error("MQTT connect failed rc=%s", reason_code)
+            return
         logger.info("MQTT connected rc=%s", reason_code)
         client.subscribe(bridge.set_topic_filter, qos=1)
         bridge.on_connect()
 
     def on_message(client, userdata, msg):
         if not msg.topic.startswith(set_prefix):
+            return
+        if getattr(msg, "retain", False):
+            logger.warning("MQTT ignoring retained set message on %s", msg.topic)
             return
         if not limiter.take():
             logger.warning("MQTT rate-limited %s", msg.topic)
@@ -85,7 +92,14 @@ def _every(interval: float, fn: Callable[[], object], stop: threading.Event, del
 
 
 def run_service(args) -> int:
-    import paho.mqtt.client as mqtt
+    try:
+        import paho.mqtt.client as mqtt
+    except ImportError:
+        print("Chybí knihovna paho-mqtt – nainstalujte spirala[mqtt]", file=sys.stderr)
+        return 1
+
+    if args.interval <= 0 or args.full_interval <= 0:
+        raise ValueError("interval a full_interval musí být kladné číslo")
 
     executor = LockedExecutor(
         make_client(
@@ -111,14 +125,16 @@ def run_service(args) -> int:
     password = args.mqtt_password or os.environ.get("SPIRALA_MQTT_PASSWORD")
     if args.mqtt_user:
         mqttc.username_pw_set(args.mqtt_user, password)
+    if getattr(args, "mqtt_tls", False) or getattr(args, "mqtt_ca_certs", None):
+        mqttc.tls_set(ca_certs=getattr(args, "mqtt_ca_certs", None))
     mqttc.will_set(bridge.availability_topic, OFFLINE, qos=1, retain=True)
     mqttc.reconnect_delay_set(min_delay=1, max_delay=30)
-    writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="spirala-set")
-    mqttc.on_connect, mqttc.on_message = make_callbacks(
-        bridge, TokenBucket(0.5, 2), run=lambda f: writer.submit(f)
-    )
 
     stop = threading.Event()
+    writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="spirala-set")
+    mqttc.on_connect, mqttc.on_message = make_callbacks(
+        bridge, TokenBucket(0.5, 2), run=lambda f: None if stop.is_set() else writer.submit(f)
+    )
 
     def _stop(signum, frame):
         logger.info("signal %s – stopping", signum)
@@ -130,11 +146,13 @@ def run_service(args) -> int:
 
     mqttc.connect_async(args.mqtt_host, args.mqtt_port, keepalive=60)
     mqttc.loop_start()
-    _every(args.interval, bridge.poll, stop, delay=2.0)
-    _every(args.full_interval, bridge.poll_full, stop, delay=5.0)
+    threads = [
+        _every(args.interval, bridge.poll, stop, delay=2.0),
+        _every(args.full_interval, bridge.poll_full, stop, delay=5.0),
+    ]
     logger.info("spirala mqtt running (prefix %s)", bridge.prefix)
     wait_for_stop(stop)
-    shutdown(mqttc, writer, executor, bridge.availability_topic)
+    shutdown(mqttc, writer, executor, bridge.availability_topic, threads=threads)
     return 0
 
 
@@ -144,17 +162,25 @@ def wait_for_stop(stop, step: float = 1.0) -> None:
         pass
 
 
-def shutdown(mqttc, writer, executor, availability_topic: str) -> None:
-    """Úklid i při nedostupném brokeru: offline → odpojit → dokončit zápisy → zavřít sběrnici."""
+def shutdown(
+    mqttc,
+    writer,
+    executor,
+    availability_topic: str,
+    threads: Iterable[threading.Thread] = (),
+) -> None:
+    """Úklid i při nedostupném brokeru: počkat na úlohy → offline → odpojit → zavřít sběrnici."""
+    for t in threads:
+        t.join(timeout=5)
     try:
-        mqttc.publish(availability_topic, OFFLINE, qos=1, retain=True).wait_for_publish(timeout=5)
-    except Exception as e:
-        logger.warning("cannot publish offline status: %s", e)
-    try:
+        writer.shutdown(wait=True)
+        try:
+            mqttc.publish(availability_topic, OFFLINE, qos=1, retain=True).wait_for_publish(timeout=5)
+        except Exception as e:
+            logger.warning("cannot publish offline status: %s", e)
         mqttc.disconnect()
         mqttc.loop_stop()
     finally:
-        writer.shutdown(wait=True)
         try:
             executor.close()
         except Exception:

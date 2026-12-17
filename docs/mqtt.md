@@ -8,7 +8,7 @@ v Home Assistantu a přijímá zápisy. Všechny topiky začínají prefixem (`-
 | topic | směr | obsah |
 |---|---|---|
 | `<prefix>` | ven, retained | snímek (JSON), každých `--interval` s (výchozí 10) |
-| `<prefix>/status` | ven, retained | `online` / `offline` (LWT) |
+| `<prefix>/status` | ven, retained | `online` / `offline` (LWT i po 3 po sobě jdoucích výpadcích Modbusu) |
 | `<prefix>/set/<db>` | dovnitř | nová hodnota registru jako text, např. `21.5` |
 | `homeassistant/sensor/spirala_heatpump/<klíč>/config` | ven, retained | HA discovery |
 
@@ -38,7 +38,7 @@ v Home Assistantu a přijímá zápisy. Všechny topiky začínají prefixem (`-
   [mapy registrů](registry.md).
 - Když registr hodnotu už má, nic se nezapisuje. Jinak zápis, ověření zpětným čtením (u EEPROM až 9 s)
   a při neshodě ještě jeden pokus. Po úspěchu se hned pošle nový snímek.
-- Nejvýš 2 zprávy naráz a pak 1 za 2 s; další se zahodí.
+- Nejvýš 2 zprávy naráz a pak 1 za 2 s; další se zahodí. Retained zprávy na `<prefix>/set/#` se ignorují.
 
 ## EEPROM
 

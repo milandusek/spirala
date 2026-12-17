@@ -47,6 +47,10 @@ přenastavit. Knihovna db 150 záměrně nezapisuje (`spirala set 150` skončí 
 - **Strmost křivky** (db 134, 137) má rozsah 2,5–30; stroj ji násobí převýšením nad žádanou teplotou
   prostoru, takže v mrazu přidá víc než v teple. **Posun** se podle jednoho pozorování projevil
   silněji, než kolik °C bylo zadáno (−1,0 snížil žádanou teplotu vody asi o 1,5 °C).
+- **Korekce venkovní (db 42)** nemění zobrazenou venkovní teplotu (db 3 ani displej), ani po restartu
+  stroje. Vliv na křivku se ověřit nepodařilo: po restartu s korekcí 3 klesla žádaná teplota vody o 0,47 °C,
+  po vrácení na 0 a dalším restartu stoupla jen o 0,14 °C. Restart sám zřejmě mění vstup křivky (např. tlumenou
+  venkovní teplotu). Opravit chybně měřící venkovní čidlo se jí nedá.
 
 ## Stav stroje (db 27–31)
 
@@ -106,7 +110,7 @@ Zápis do konstant mění EEPROM stroje, která má omezený počet přepisů. Z
 | 42 | `korekce_venkovni` | °C | i8 | -15–15 | Korekce venkovní |
 | 43 | `teplota_okruh_1_topna` | °C | u8 | 20–80 | Teplota okruh 1 topná |
 | 44 | `diference_okruh_1_topna` | °C | u8 | 1–25 | Diference okruh 1 topná |
-| 45 | `omezeni_vykonu` | % | u8 |  | Omezení výkonu |
+| 45 | `omezeni_vykonu` | % | u8 | 20–100 | Omezení výkonu |
 | 46 | `vyska_vody_ve_studni` |  | u8 |  | Výška vody ve studni |
 | 49 | `p_omezeni_studenou` |  | u8 |  | P omezení studenou |
 | 50 | `teplota_zapnuti` | °C | u8 |  | Teplota zapnutí |
@@ -116,10 +120,10 @@ Zápis do konstant mění EEPROM stroje, která má omezený počet přepisů. Z
 | 54 | `cas_chodu` | min | u8 | 2–40 | Čas chodu (čtěte návod!) |
 | 55 | `test_smeru_otaceni` |  | bool |  | Test směru otáčení |
 | 56 | `zapnout_chlazeni` |  | bool |  | Zapnout chlazení |
-| 57 | `otacky_os_chlazeni` | % | u8 |  | Otáčky Os chlazení |
-| 58 | `chladici_voda` | °C | u8 |  | Chladící voda |
-| 59 | `diference_chl_vody` | °C | u8 |  | Diference chl. vody |
-| 60 | `zadana_tep_studene` | °C | s10 |  | Žádaná teplota studené |
+| 57 | `otacky_os_chlazeni` | % | u8 | 0–100 | Otáčky Os chlazení |
+| 58 | `chladici_voda` | °C | u8 | 10–30 | Chladící voda |
+| 59 | `diference_chl_vody` | °C | u8 | 1–15 | Diference chl. vody |
+| 60 | `zadana_tep_studene` | °C | s10 | 0–25 | Žádaná teplota studené |
 | 61 | `os_dle_otacek_kompresoru` | % | s2 |  | Os dle otáček kompresoru |
 | 62 | `os_poc_vykon` | % | u8 |  | Os počáteční výkon |
 | 63 | `hla_podlahy_citl` |  | u8 |  | HlaPodlahy citlivost |
@@ -189,10 +193,10 @@ Zápis do konstant mění EEPROM stroje, která má omezený počet přepisů. Z
 | 130 | `p_stu_obehovka` |  | u8 |  | P studená oběhovka |
 | 131 | `i_stu_obehovka` |  | u8 |  | I studená oběhovka |
 | 132 | `d_stu_obehovka` |  | u8 |  | D studená oběhovka |
-| 133 | `nastavena_byt_1` | °C | s2 |  | Nastavená byt 1. |
+| 133 | `nastavena_byt_1` | °C | s2 | 10–35 | Nastavená byt 1. |
 | 134 | `strmost_krivky_1` |  | s2 | 2.5–30 | Strmost křivky 1 |
 | 135 | `posun_krivky_1` | °C | s2i |  | Posun křivky 1. |
-| 136 | `nastavena_byt_2` | °C | s2 |  | Nastavená byt 2. |
+| 136 | `nastavena_byt_2` | °C | s2 | 10–35 | Nastavená byt 2. |
 | 137 | `strmost_krivky_2` |  | s2 | 2.5–30 | Strmost křivky 2 |
 | 138 | `posun_krivky_2` | °C | s2i |  | Posun křivky 2 |
 | 139 | `budova_tezka` |  | bool |  | Budova těžká |

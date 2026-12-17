@@ -45,8 +45,48 @@ def test_restorer_needs_two_consecutive_dumps_and_rate_limits():
     bad = full(db21=0.0)
     assert r.actions(t(1).timestamp(), bad) == []  # jeden snímek může být chyba čtení
     assert r.actions(t(1, 2).timestamp(), bad) == [(21, 21.5)]
+    # i bez mark_result() platí bezpečný plný cooldown
     assert r.actions(t(1, 4).timestamp(), bad) == []  # do 6 h stejný db znovu ne
     assert r.actions(t(7, 5).timestamp(), bad) == [(21, 21.5)]
+
+
+def test_restorer_failed_writes_backoff_and_cap_at_cooldown():
+    r = PowerLossRestorer(cooldown_s=6 * 3600, retry_delay_s=600, max_attempts=2)
+    bad = full(db21=0.0)
+    assert r.actions(0, bad) == []
+    assert r.actions(120, bad) == [(21, 21.5)]
+    r.mark_result(21, 120, ok=False)
+    # během 10 min backoffu se neopakuje každých 120 s
+    assert r.actions(240, bad) == []
+    assert r.actions(360, bad) == []
+    assert r.actions(600, bad) == []
+    # po 10 min jeden povolený druhý pokus
+    assert r.actions(720, bad) == [(21, 21.5)]
+    r.mark_result(21, 720, ok=False)
+    # po vyčerpání max_attempts nastoupí plná 6h pauza
+    assert r.actions(1500, bad) == []
+    assert r.actions(3600, bad) == []
+    assert r.actions(720 + 6 * 3600 - 1, bad) == []
+    assert r.actions(720 + 6 * 3600, bad) == [(21, 21.5)]
+
+
+def test_restorer_retry_success_enters_full_cooldown():
+    r = PowerLossRestorer(cooldown_s=6 * 3600, retry_delay_s=600, max_attempts=2)
+    bad = full(db21=0.0)
+    r.actions(0, bad)
+    assert r.actions(120, bad) == [(21, 21.5)]
+    r.mark_result(21, 120, ok=False)
+    assert r.actions(600, bad) == []
+    assert r.actions(720, bad) == [(21, 21.5)]
+    r.mark_result(21, 720, ok=True)
+    assert r.actions(1500, bad) == []
+    assert r.actions(720 + 6 * 3600, bad) == [(21, 21.5)]
+
+
+def test_restore_tuv_full_db51_range():
+    assert power_loss_restore(full(db20=0.0, db51=20)) == [(20, 20)]
+    assert power_loss_restore(full(db20=0.0, db51=60)) == [(20, 60)]
+    assert power_loss_restore(full(db20=0.0, db51=61)) == []
 
 
 def test_restorer_resets_when_value_returns():
@@ -100,3 +140,13 @@ def test_budget_corrupt_state_file(tmp_path, caplog):
     b = EepromBudget(state_path=p)
     assert b.count_today(datetime(2026, 12, 16, 10, tzinfo=timezone.utc)) == 0
     assert "state" in caplog.text.lower()
+
+
+def test_budget_creates_parent_dir_and_rejects_negative_count(tmp_path):
+    p = tmp_path / "nested" / "dir" / "s.json"
+    now = datetime(2026, 12, 16, 10, tzinfo=timezone.utc)
+    assert EepromBudget(state_path=p).take(41, now)
+    assert p.exists()
+    p.write_text('{"day": "2026-12-16", "count": -5}')
+    b = EepromBudget(state_path=p)
+    assert b.count_today(now) == 0

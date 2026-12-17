@@ -5,10 +5,11 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
 import sys
 
 from spirala import __version__
-from spirala.bridge import DEFAULT_SET_LIMITS, SpiralaBridge
+from spirala.bridge import DEFAULT_SET_LIMITS, SpiralaBridge, _canonical_value
 from spirala.connection import LockedExecutor, make_client
 from spirala.device import Spirala
 from spirala.eeprom import EEPROM_DBS
@@ -64,6 +65,8 @@ def _parser() -> argparse.ArgumentParser:
     m.add_argument("--mqtt-port", type=int, default=1883)
     m.add_argument("--mqtt-user")
     m.add_argument("--mqtt-password", help="nebo proměnná prostředí SPIRALA_MQTT_PASSWORD")
+    m.add_argument("--mqtt-tls", action="store_true", help="použít TLS pro připojení k MQTT brokeru")
+    m.add_argument("--mqtt-ca-certs", help="cesta k CA certifikátu pro MQTT TLS")
     m.add_argument("--mqtt-client-id", default="spirala")
     m.add_argument("--prefix", default="spirala")
     m.add_argument("--discovery", choices=("all", "status", "off"), default="all")
@@ -89,9 +92,43 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     if args.command == "mqtt":
+        if not math.isfinite(args.interval) or args.interval <= 0:
+            parser.error("--interval musí být kladné číslo")
+        if not math.isfinite(args.full_interval) or args.full_interval <= 0:
+            parser.error("--full-interval musí být kladné číslo")
         from spirala.mqtt_service import run_service
 
         return run_service(args)
+
+    if args.command == "set":
+        if not math.isfinite(args.value):
+            print(f"db {args.db}: neplatná hodnota {args.value}", file=sys.stderr)
+            return 1
+        if args.db not in Spirala._WRITEABLE_ADDRESSES:
+            print(f"db {args.db} není zapisovatelný registr", file=sys.stderr)
+            return 1
+        if args.db in Spirala.SERVICE_CONSTANTS and not args.force:
+            print(
+                f"db {args.db} je servisní/tovární registr (--force zápis povolí)",
+                file=sys.stderr,
+            )
+            return 1
+        lo, hi = DEFAULT_SET_LIMITS.get(args.db, (float("-inf"), float("inf")))
+        if not lo <= args.value <= hi and not args.force:
+            print(
+                f"db {args.db}: {args.value} je mimo bezpečný rozsah {lo}–{hi} (--force zápis povolí)",
+                file=sys.stderr,
+            )
+            return 1
+        try:
+            _canonical_value(args.db, args.value)
+        except ValueError as e:
+            print(f"db {args.db}: {e}", file=sys.stderr)
+            return 1
+        if args.db in EEPROM_DBS and not args.yes:
+            print(f"db {args.db} je uložen v EEPROM stroje (omezený počet přepisů).", file=sys.stderr)
+            if input("Opravdu zapsat? [y/N] ").strip().lower() not in ("y", "a", "ano", "yes"):
+                return 1
 
     client = make_client(
         host=args.host,
@@ -122,17 +159,6 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"konst.  {name:40} {_fmt(value)}")
             return 0
         if args.command == "set":
-            lo, hi = DEFAULT_SET_LIMITS.get(args.db, (float("-inf"), float("inf")))
-            if not lo <= args.value <= hi and not args.force:
-                print(
-                    f"db {args.db}: {args.value} je mimo bezpečný rozsah {lo}–{hi} (--force zápis povolí)",
-                    file=sys.stderr,
-                )
-                return 1
-            if args.db in EEPROM_DBS and not args.yes:
-                print(f"db {args.db} je uložen v EEPROM stroje (omezený počet přepisů).", file=sys.stderr)
-                if input("Opravdu zapsat? [y/N] ").strip().lower() not in ("y", "a", "ano", "yes"):
-                    return 1
             bridge = SpiralaBridge(executor, lambda *a: None, unit=args.unit)
             ok = bridge.write(args.db, args.value)
             print("zapsáno a ověřeno" if ok else "zápis se nepodařil nebo neověřil", file=sys.stderr)

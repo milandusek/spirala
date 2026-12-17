@@ -35,7 +35,8 @@ class Modbus:
             except Exception as e:
                 last_err = e
                 logger.debug("holding read attempt %d/%d failed: %s", attempt, self.retries, e)
-                time.sleep(0.1 * attempt)
+                if attempt < self.retries:
+                    time.sleep(0.1 * attempt)
         raise OSError(f"cannot fetch holding registers at {address}+{count}: {last_err}")
 
     def fetch_input_registers_data(self, address: int = 0, count: int = 1) -> list:
@@ -49,8 +50,12 @@ class Modbus:
             except Exception as e:
                 last_err = e
                 logger.debug("input read attempt %d/%d failed: %s", attempt, self.retries, e)
-                time.sleep(0.1 * attempt)
+                if attempt < self.retries:
+                    time.sleep(0.1 * attempt)
         raise OSError(f"cannot fetch input registers at {address}+{count}: {last_err}")
 
     def write_register(self, address, value):
-        return self.client.write_register(address=address, value=value, slave=self.unit)
+        resp = self.client.write_register(address=address, value=value, slave=self.unit)
+        if resp is None or resp.isError():
+            raise OSError(f"modbus write {address}={value} returned {resp}")
+        return resp

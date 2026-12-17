@@ -1,8 +1,7 @@
 import logging
+import math
 
 from pymodbus.client import ModbusBaseClient
-from pymodbus.constants import Endian
-from pymodbus.payload import BinaryPayloadDecoder
 
 from spirala import codec
 from spirala.modbus import Modbus
@@ -73,12 +72,11 @@ class Spirala:
     # Sentinely čidel dle spec: -51 odpojeno, -52 zkrat, -53 neznámá položka.
 
     def __init__(self, client: ModbusBaseClient, unit: int = 60, retries: int = 10):
-        self.modbus: Modbus | None = Modbus(client=client, unit=unit, retries=retries)
+        self.modbus: Modbus = Modbus(client=client, unit=unit, retries=retries)
         self.unit = unit
         self.rawdata: list = []
         self.data: list | None = None
-        self.performance: int | None = None
-        logger.info("init spirala unit=%d", unit)
+        logger.debug("init spirala unit=%d", unit)
 
     def __enter__(self):
         return self
@@ -109,9 +107,11 @@ class Spirala:
     def set_fve_performance(self, percent: int):
         self.set_property(self.ZADANY_VYKON_FVE, percent)
 
-    def set_temperature(self, temperature: int, target: int = 0):
-        if target > 1 or target < 0:
-            target = 0
+    def set_temperature(self, temperature: float, target: int = 0):
+        if target not in (0, 1):
+            raise ValueError(f"neplatný okruh target={target!r} (očekáváno 0 nebo 1)")
+        if isinstance(temperature, bool) or not math.isfinite(temperature) or temperature < 0:
+            raise ValueError(f"neplatná teplota: {temperature!r}")
         temperature = min(temperature, self.MAX_TEMPERATURE)
         self.set_property(18 + target, temperature)
 
@@ -125,25 +125,28 @@ class Spirala:
 
     # Konstanty jsou v registru jako celé číslo podle decode flagu (např. db 43 = 0x23 = 35 °C),
     # proměnné jako fixed-point /256. Zápis i zpětné čtení se proto řídí adresou.
-    def _constant_def(self, address: int) -> dict | None:
-        return next(
-            (c for c in self.DATA_STRUCTURE_CONSTANTS if c["address"] == address and c.get("name")), None
-        )
+    @classmethod
+    def _constant_def(cls, address: int) -> dict | None:
+        return cls._CONSTANTS_BY_ADDRESS.get(address)
 
-    def encode_for_address(self, address: int, value) -> int:
-        defn = self._constant_def(address)
+    @classmethod
+    def encode_for_address(cls, address: int, value) -> int:
+        if not isinstance(value, bool) and (not isinstance(value, (int, float)) or not math.isfinite(value)):
+            raise ValueError(f"db {address}: neplatná hodnota {value!r}")
+        defn = cls._constant_def(address)
         if defn is None:
-            return self.pack_value(value)
+            return codec.pack_value(value)
         lo, hi = defn.get("min"), defn.get("max")
         if (lo is not None and value < lo) or (hi is not None and value > hi):
             raise ValueError(f"db {address} {defn['name']}: {value} mimo rozsah {lo}–{hi}")
-        return self.encode_constant(value, defn.get("decode", "u8"))
+        return cls.encode_constant(value, defn.get("decode", "u8"))
 
-    def decode_for_address(self, address: int, raw: int):
-        defn = self._constant_def(address)
+    @classmethod
+    def decode_for_address(cls, address: int, raw: int):
+        defn = cls._constant_def(address)
         if defn is None:
-            return self.unpack_value(raw)
-        return self.decode_constant(raw, defn.get("decode", "u8"))
+            return codec.unpack_value(raw)
+        return cls.decode_constant(raw, defn.get("decode", "u8"))
 
     # ---------- kódování (viz spirala.codec) ----------
     _SENTINELS = codec.SENTINELS
@@ -159,9 +162,13 @@ class Spirala:
 
     # ---------- přístup k hodnotám ----------
     def get_value(self, item: int, force_read: bool = False) -> int | float | str | None:
-        if self.data is None or force_read:
+        if force_read:
+            self.refresh()
+        if self.data is None:
             self.readData()
-        return self.data[self.DATA_STRUCTURE_VARIABLES[item]["address"]]
+        defn = self._VARIABLES_BY_ADDRESS.get(item)
+        addr = defn["address"] if defn is not None else item
+        return self.data[addr]
 
     def getRawValue(self, address: int):
         return self.readRawData()[address]
@@ -177,7 +184,7 @@ class Spirala:
 
     def read_constant(self, name: str):
         """Načte jednu konstantu podle jména (využije aktuální snapshot rawdata)."""
-        defn = next((c for c in self.DATA_STRUCTURE_CONSTANTS if c.get("name") == name), None)
+        defn = self._CONSTANTS_BY_NAME.get(name)
         if defn is None:
             raise KeyError(name)
         raw = self.readRawData()
@@ -207,12 +214,8 @@ class Spirala:
     # ---------- metadata stroje ----------
     def machine_number(self) -> str:
         regs = self.readRawData()[170:178]
-        decoder = BinaryPayloadDecoder.fromRegisters(regs, byteorder=Endian.BIG, wordorder=Endian.BIG)
-        raw = decoder.decode_string(16)
-        try:
-            return raw.decode("ascii").rstrip("\x00 ")
-        except (AttributeError, UnicodeDecodeError):
-            return str(raw)
+        raw = b"".join(r.to_bytes(2, "big") for r in regs)
+        return raw.decode("ascii", errors="replace").rstrip("\x00 ")
 
     # Spec telegram `60 3 0 36 0 4` → reg 36+37 uint32 startů, reg 38+39 uint32 hodin.
     # Tento firmware v nich vrací výplň 0x3333 (webové rozhraní stroje ukazuje skutečné
@@ -221,10 +224,9 @@ class Spirala:
 
     def _counter(self, address: int) -> int | None:
         regs = self.readRawData()[address : address + 2]
-        if all(r == self._COUNTER_FILLER for r in regs):
+        if len(regs) < 2 or all(r == self._COUNTER_FILLER for r in regs):
             return None
-        decoder = BinaryPayloadDecoder.fromRegisters(regs, byteorder=Endian.BIG, wordorder=Endian.BIG)
-        return decoder.decode_32bit_uint()
+        return (regs[0] << 16) | regs[1]
 
     def number_of_starts(self) -> int | None:
         return self._counter(36)
@@ -232,7 +234,7 @@ class Spirala:
     def runtime_hours(self) -> int | None:
         return self._counter(38)
 
-    def compressor_outlet_temperature(self) -> float | None:
+    def compressor_outlet_temperature(self, _address: int | None = None) -> float | None:
         # db 14 je v registru poloviční (web: 57,5 °C, registr 28,75).
         v = self.get_value(self.TEPLOTA_VYSTUPU_KOMPRESORU)
         return None if v is None else v * 2
@@ -290,6 +292,7 @@ class Spirala:
             "name": "teplota_vystupu_kompresoru",
             "unit": "°C",
             "description": "Teplota výstupu kompresoru",
+            "method": compressor_outlet_temperature,
         },
         {"address": 15, "name": "teplota_cidla_sv", "unit": "°C", "description": "Teplota čidla Sv"},
         {"address": 16, "name": None, "unit": None, "description": None},
@@ -383,7 +386,7 @@ class Spirala:
             "name": "pocet_startu",
             "unit": None,
             "description": "Počet startů",
-            "method": getRawValue,
+            "method": _counter,
         },
         {"address": 37, "name": None, "unit": None, "description": None},
         {
@@ -391,7 +394,7 @@ class Spirala:
             "name": "celkova_doba_chodu_stroje",
             "unit": "h",
             "description": "Celková doba chodu stroje",
-            "method": getRawValue,
+            "method": _counter,
         },
         {"address": 39, "name": None, "unit": None, "description": None},
     ]
@@ -448,6 +451,8 @@ class Spirala:
             "unit": "%",
             "description": "Omezení výkonu",
             "decode": "u8",
+            "min": 20,
+            "max": 100,
         },
         {
             "address": 46,
@@ -526,6 +531,8 @@ class Spirala:
             "unit": "%",
             "description": "Otáčky Os chlazení",
             "decode": "u8",
+            "min": 0,
+            "max": 100,
         },
         {
             "address": 58,
@@ -533,6 +540,8 @@ class Spirala:
             "unit": "°C",
             "description": "Chladící voda",
             "decode": "u8",
+            "min": 10,
+            "max": 30,
         },
         {
             "address": 59,
@@ -540,6 +549,8 @@ class Spirala:
             "unit": "°C",
             "description": "Diference chl. vody",
             "decode": "u8",
+            "min": 1,
+            "max": 15,
         },
         {
             "address": 60,
@@ -547,6 +558,8 @@ class Spirala:
             "unit": "°C",
             "description": "Žádaná teplota studené",
             "decode": "s10",
+            "min": 0.0,
+            "max": 25.0,
         },
         {
             "address": 61,
@@ -965,6 +978,8 @@ class Spirala:
             "unit": "°C",
             "description": "Nastavená byt 1.",
             "decode": "s2",
+            "min": 10.0,
+            "max": 35.0,
         },
         {
             "address": 134,
@@ -988,6 +1003,8 @@ class Spirala:
             "unit": "°C",
             "description": "Nastavená byt 2.",
             "decode": "s2",
+            "min": 10.0,
+            "max": 35.0,
         },
         {
             "address": 137,
@@ -1157,10 +1174,19 @@ class Spirala:
         },
     ]
 
+    _VARIABLES_BY_ADDRESS = {v["address"]: v for v in DATA_STRUCTURE_VARIABLES}
+    _CONSTANTS_BY_ADDRESS = {c["address"]: c for c in DATA_STRUCTURE_CONSTANTS if c.get("name")}
+    _CONSTANTS_BY_NAME = {c["name"]: c for c in DATA_STRUCTURE_CONSTANTS if c.get("name")}
+
     # Whitelist zapisovatelných adres — setpointy ve variables + pojmenované konstanty.
     # Aktuální set_property odmítne zápis kamkoli jinam (PermissionError).
-    _WRITEABLE_ADDRESSES = frozenset(
-        {6, 8, 17, 18, 19, 20, 21, 22} | {c["address"] for c in DATA_STRUCTURE_CONSTANTS if c.get("name")}
+    _WRITEABLE_ADDRESSES = frozenset({6, 8, 17, 18, 19, 20, 21, 22} | set(_CONSTANTS_BY_ADDRESS))
+
+    # Servisní / tovární konstanty (ochrany kompresoru, PID regulátory, konfigurace čidel a HW).
+    # CLI `spirala set` u nich bez `--force` odmítne zápis.
+    SERVICE_CONSTANTS = frozenset(
+        ({55, 86, 91, 92, 95, 96, 97, 98, 99} | set(range(107, 133)) | set(range(156, 169)))
+        & set(_CONSTANTS_BY_ADDRESS)
     )
 
     # Jména proměnných + konstant vhodná pro publikování do MQTT / HA.

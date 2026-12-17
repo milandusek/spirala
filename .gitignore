@@ -8,3 +8,4 @@ build/
 .ruff_cache/
 spirala-state.json
 .private-words
+.superpowers/

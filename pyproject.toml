@@ -11,7 +11,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "milandusek", email = "6381651+milandusek@users.noreply.github.com" }]
 requires-python = ">=3.10"
-dependencies = ["pymodbus>=3.6,<3.7", "pyserial>=3.5", "tzdata; sys_platform == 'win32'"]
+dependencies = ["pymodbus>=3.6,<3.10", "pyserial>=3.5", "tzdata; sys_platform == 'win32'"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Operating System :: OS Independent",
@@ -40,4 +40,3 @@ target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
-ignore = ["N802"]

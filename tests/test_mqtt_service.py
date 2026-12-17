@@ -43,8 +43,8 @@ class _Bridge:
         self.connected += 1
 
 
-def _msg(topic, payload):
-    return SimpleNamespace(topic=topic, payload=payload, retain=False)
+def _msg(topic, payload, retain=False):
+    return SimpleNamespace(topic=topic, payload=payload, retain=retain)
 
 
 def test_service_on_message_routes_to_bridge():
@@ -54,8 +54,18 @@ def test_service_on_message_routes_to_bridge():
     on_connect(client, None, None, 0, None)
     assert client.subscribed == ["spirala/set/#"] and b.connected == 1
     on_message(client, None, _msg("spirala/set/21", b"21.5"))
+    on_message(client, None, _msg("spirala/set/21", b"22.0", retain=True))
     on_message(client, None, _msg("other/topic", b"1"))
     assert b.sets == [("21", "21.5")]
+
+
+@pytest.mark.parametrize("rc", [5, SimpleNamespace(is_failure=True)])
+def test_service_on_connect_ignores_failed_reason_code(rc):
+    b = _Bridge()
+    on_connect, _ = make_callbacks(b, TokenBucket(0.5, 2), run=lambda f: f())
+    client = SimpleNamespace(subscribed=[], subscribe=lambda t, qos=0: client.subscribed.append(t))
+    on_connect(client, None, None, rc, None)
+    assert client.subscribed == [] and b.connected == 0
 
 
 def test_service_rate_limit():
@@ -99,8 +109,15 @@ def test_shutdown_cleans_up_even_when_broker_unreachable(fail):
 
     m, closed = _Mqtt(fail), []
     writer = SimpleNamespace(shutdown=lambda wait=True: m.calls.append("writer"))
-    shutdown(m, writer, SimpleNamespace(close=lambda: closed.append(1)), "spirala/status")
-    assert m.calls == ["publish", "disconnect", "loop_stop", "writer"] and closed == [1]
+    thread = SimpleNamespace(join=lambda timeout=None: m.calls.append("join"))
+    shutdown(
+        m,
+        writer,
+        SimpleNamespace(close=lambda: closed.append(1)),
+        "spirala/status",
+        threads=[thread],
+    )
+    assert m.calls == ["join", "writer", "publish", "disconnect", "loop_stop"] and closed == [1]
 
 
 def test_wait_for_stop_uses_timeout():

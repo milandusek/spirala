@@ -70,6 +70,26 @@ def test_set_variable_out_of_safe_range_with_force(cli_fake):
     assert main(["--host", "gw", "set", "18", "60", "--force"]) == 0 and cli_fake.writes == [(18, 15360)]
 
 
-def test_set_baudrate_register_refused(cli_fake):
-    # změna rychlosti linky (db 150) by přerušila komunikaci – knihovna ji nezapisuje
-    assert main(["--host", "gw", "set", "150", "4", "--yes"]) == 1 and cli_fake.writes == []
+def test_set_baudrate_register_refused(cli_fake, monkeypatch):
+    # změna rychlosti linky (db 150) by přerušila komunikaci – odmítne ještě před EEPROM dotazem
+    monkeypatch.setattr("builtins.input", lambda _: pytest.fail("no prompt expected"))
+    assert main(["--host", "gw", "set", "150", "4"]) == 1 and cli_fake.writes == []
+
+
+def test_set_service_constant_requires_force(cli_fake, monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda _: pytest.fail("no prompt expected"))
+    assert main(["--host", "gw", "set", "114", "5", "--yes"]) == 1 and cli_fake.writes == []
+    assert main(["--host", "gw", "set", "114", "5", "--yes", "--force"]) == 0
+    assert cli_fake.writes == [(114, 5)]
+
+
+@pytest.mark.parametrize("args", [["43", "inf", "--yes"], ["43", "nan", "--yes"], ["43", "35.4", "--yes"]])
+def test_set_rejects_non_finite_and_inexact_u8(cli_fake, args):
+    assert main(["--host", "gw", "set", *args]) == 1 and cli_fake.writes == []
+
+
+@pytest.mark.parametrize("flag", ["--interval", "--full-interval"])
+def test_mqtt_rejects_non_positive_interval(flag):
+    with pytest.raises(SystemExit) as e:
+        main(["--host", "gw", "mqtt", flag, "0"])
+    assert e.value.code == 2
