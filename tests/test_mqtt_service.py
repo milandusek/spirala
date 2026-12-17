@@ -132,3 +132,26 @@ def test_wait_for_stop_uses_timeout():
 
     wait_for_stop(_Ev(), step=1.0)
     assert seen == [1.0, 1.0, 1.0]
+
+
+def _mqtt_args(*extra):
+    from spirala.cli import _parser
+
+    return _parser().parse_args(["--host", "h", "mqtt", *extra])
+
+
+def test_bridge_kwargs_defaults_keep_safe_policy():
+    from spirala.bridge import DEFAULT_ALLOWED_SET
+    from spirala.mqtt_service import bridge_kwargs
+
+    kw = bridge_kwargs(_mqtt_args())
+    assert kw["allowed_set"] == DEFAULT_ALLOWED_SET
+    assert kw["allow_service"] is False and kw["eeprom_override_allowed"] is False
+
+
+def test_bridge_kwargs_flags_enable_all_service_and_override():
+    from spirala.mqtt_service import bridge_kwargs
+
+    kw = bridge_kwargs(_mqtt_args("--allow-all", "--allow-service", "--eeprom-override"))
+    assert kw["allowed_set"] == "all"
+    assert kw["allow_service"] is True and kw["eeprom_override_allowed"] is True

@@ -611,5 +611,26 @@
    "payload_available": "online",
    "payload_not_available": "offline"
   }
+ ],
+ [
+  "homeassistant/sensor/spirala_heatpump/eeprom_override/config",
+  {
+   "name": "Spirála obejití limitu EEPROM",
+   "unique_id": "spirala_heatpump_eeprom_override",
+   "object_id": "spirala_heatpump_eeprom_override",
+   "state_topic": "energy/heating/spirala",
+   "value_template": "{{ value_json['eeprom_override'] }}",
+   "device": {
+    "identifiers": [
+     "spirala_heatpump"
+    ],
+    "name": "Spirála tepelné čerpadlo",
+    "manufacturer": "Spirála",
+    "model": "Spirala"
+   },
+   "availability_topic": "energy/heating/spirala/status",
+   "payload_available": "online",
+   "payload_not_available": "offline"
+  }
  ]
 ]

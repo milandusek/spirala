@@ -72,6 +72,17 @@ def _parser() -> argparse.ArgumentParser:
     m.add_argument("--discovery", choices=("all", "status", "off"), default="all")
     m.add_argument("--state-file", default="./spirala-state.json")
     m.add_argument("--eeprom-max", type=int, default=6, help="max. zápisů do EEPROM za den")
+    m.add_argument(
+        "--allow-all", action="store_true", help="povolit zápis všech pojmenovaných parametrů (s mezemi)"
+    )
+    m.add_argument(
+        "--allow-service", action="store_true", help="povolit i servisní parametry (PID, ochrany, kompresor)"
+    )
+    m.add_argument(
+        "--eeprom-override",
+        action="store_true",
+        help="povolit dočasné (1 h) obejití denního limitu EEPROM přes <prefix>/set/eeprom_override",
+    )
     m.add_argument("--tz", default="Europe/Prague")
     m.add_argument("--interval", type=float, default=10.0, help="snímek každých N s")
     m.add_argument("--full-interval", type=float, default=120.0, help="plný výpis každých N s")

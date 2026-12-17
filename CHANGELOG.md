@@ -1,5 +1,15 @@
 # Změny
 
+## 0.1.1 – 2026-12-17
+
+- MQTT most: volitelně zápis všech pojmenovaných parametrů (`allowed_set="all"`, `--allow-all`)
+  s mezemi z protokolu výrobce (`spirala.limits`); servisní parametry zvlášť (`allow_service`,
+  `--allow-service`). Výchozí chování beze změny.
+- Dočasné (1 h) obejití denního limitu EEPROM přes `<prefix>/set/eeprom_override`, jen když ho
+  provozovatel povolí (`eeprom_override_allowed`, `--eeprom-override`); stav ve snímku a v HA.
+- Nový retained topic `<prefix>/parameters` se všemi parametry, hodnotami a mezemi (pro panely).
+- Konstanty v povoleném seznamu mají nově i meze z protokolu výrobce.
+
 ## 0.1.0 – 2026-12-16
 
 První vydání.

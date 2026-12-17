@@ -14,12 +14,13 @@ import math
 import threading
 import time
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from spirala.device import Spirala
 from spirala.eeprom import EEPROM_DBS, EepromBudget, PowerLossRestorer
 from spirala.ha_discovery import discovery_messages
+from spirala.limits import constant_range, relative_range, step_for
 from spirala.modbus import Modbus
 from spirala.snapshot import build_full, build_snapshot
 
@@ -41,6 +42,11 @@ DEFAULT_SET_LIMITS = {
     21: (10.0, 35.0),  # žádaná teplota prostoru 1
     22: (10.0, 35.0),  # žádaná teplota prostoru 2
 }
+# allowed_set="all": výchozí registry + všechny pojmenované konstanty
+ALL_SETTABLE = DEFAULT_ALLOWED_SET | frozenset(Spirala._CONSTANTS_BY_ADDRESS)
+EEPROM_OVERRIDE_KEY = "eeprom_override"
+_ON = frozenset({"1", "on", "true"})
+_OFF = frozenset({"0", "off", "false"})
 
 # Stroj desetinné hodnoty kvantuje (49,90 → 49,887 %).
 VERIFY_TOLERANCE = 1 / 32
@@ -79,12 +85,21 @@ class SpiralaBridge:
         discovery_prefix: str = "homeassistant",
         verify_sleep: Callable[[float], None] = time.sleep,
         offline_after_failures: int = 3,
+        allow_service: bool = False,
+        eeprom_override_allowed: bool = False,
+        eeprom_override_s: float = 3600,
+        clock: Callable[[], float] = time.monotonic,
     ):
         self.executor = executor
         self.publish = publish
         self.unit = unit
         self.prefix = prefix.rstrip("/")
-        self.allowed_set = frozenset(allowed_set)
+        self.allowed_set = ALL_SETTABLE if allowed_set == "all" else frozenset(allowed_set)
+        self.allow_service = allow_service
+        self.eeprom_override_allowed = eeprom_override_allowed
+        self.eeprom_override_s = eeprom_override_s
+        self.clock = clock
+        self._override_until: float | None = None  # monotonic čas konce obejití limitu
         self.set_limits = dict(set_limits)
         self.discovery = discovery
         self.discovery_prefix = discovery_prefix
@@ -108,9 +123,43 @@ class SpiralaBridge:
         with self._budget_lock:
             return self._budget.count_today(datetime.now(timezone.utc))
 
+    def eeprom_override_remaining(self) -> float:
+        """Kolik sekund ještě platí obejití denního limitu EEPROM (0 = neplatí)."""
+        with self._budget_lock:
+            if self._override_until is None:
+                return 0.0
+            left = self._override_until - self.clock()
+            if left <= 0:
+                self._override_until = None
+                logger.warning("EEPROM budget override expired")
+                return 0.0
+            return left
+
+    def _set_override(self, payload: str) -> bool:
+        if not self.eeprom_override_allowed:
+            logger.warning("[set] EEPROM budget override is not allowed")
+            return False
+        p = str(payload).strip().lower()
+        if p in _ON:
+            with self._budget_lock:
+                self._override_until = self.clock() + self.eeprom_override_s
+            logger.warning("EEPROM budget override ON for %d s", self.eeprom_override_s)
+        elif p in _OFF:
+            with self._budget_lock:
+                self._override_until = None
+            logger.warning("EEPROM budget override OFF")
+        else:
+            logger.warning("[set] invalid eeprom_override payload %r", payload)
+            return False
+        self.poll()
+        return True
+
     def _eeprom_take(self, db: int, value, critical: bool) -> bool:
         if db not in EEPROM_DBS:
             return True
+        if not critical and self.eeprom_override_remaining() > 0:
+            critical = True
+            logger.warning("EEPROM write db=%d under budget override", db)
         with self._budget_lock:
             now = datetime.now(timezone.utc)
             ok = self._budget.take(db, now, critical=critical)
@@ -162,6 +211,13 @@ class SpiralaBridge:
             return None
         self._on_poll_success()
         snap["eeprom_writes_today"] = self.eeprom_writes_today()
+        left = self.eeprom_override_remaining()
+        snap["eeprom_override"] = left > 0
+        snap["eeprom_override_until"] = (
+            (datetime.now(timezone.utc) + timedelta(seconds=left)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            if left > 0
+            else None
+        )
         self.last_snapshot = snap
         self.publish(self.prefix, snap, True)
         return snap
@@ -173,6 +229,10 @@ class SpiralaBridge:
             logger.exception("Spirala full dump failed")
             return None
         self.last_full = full
+        try:
+            self.publish(f"{self.prefix}/parameters", self.parameters(full), True)
+        except Exception:
+            logger.exception("cannot publish parameter list")
         now_mono = time.monotonic()
         restored_any = False
         for db, value in self._restorer.actions(now_mono, full):
@@ -185,8 +245,67 @@ class SpiralaBridge:
             self.poll()
         return full
 
+    # ---------- parametry ----------
+    def _is_writable(self, db: int) -> bool:
+        if db not in self.allowed_set or db not in Spirala._WRITEABLE_ADDRESSES:
+            return False
+        return self.allow_service or db not in Spirala.SERVICE_CONSTANTS
+
+    def _current_constant(self, db: int, full: dict | None = None):
+        full = full if full is not None else self.last_full
+        defn = Spirala._constant_def(db)
+        if not full or defn is None:
+            return None
+        return (full.get("constants") or {}).get(defn["name"])
+
+    def limits_for(self, db: int, full: dict | None = None) -> tuple[float, float] | None:
+        """Mez zápisu: `set_limits`, pak meze z protokolu, pak relativní mez od poslední hodnoty."""
+        if db in self.set_limits:
+            return self.set_limits[db]
+        if Spirala._constant_def(db) is None:
+            return (-math.inf, math.inf)  # proměnná bez meze; kódování hlídá _canonical_value
+        rng = constant_range(db)
+        if rng is not None:
+            return rng
+        current = self._current_constant(db, full)
+        if current is None or isinstance(current, bool):
+            return None
+        return relative_range(db, float(current))
+
+    def parameters(self, full: dict) -> list[dict]:
+        """Všechny pojmenované konstanty s hodnotou, mezí a tím, zda je most dovolí zapsat."""
+        out = []
+        for defn in Spirala.DATA_STRUCTURE_CONSTANTS:
+            name = defn.get("name")
+            if not name:
+                continue
+            db = defn["address"]
+            rng = self.limits_for(db, full)
+            out.append(
+                {
+                    "db": db,
+                    "name": name,
+                    "description": defn.get("description"),
+                    "unit": defn.get("unit"),
+                    "value": self._current_constant(db, full),
+                    "min": None if rng is None else rng[0],
+                    "max": None if rng is None else rng[1],
+                    "step": step_for(db),
+                    "bool": defn.get("decode") == "bool",
+                    "service": db in Spirala.SERVICE_CONSTANTS,
+                    "writable": self._is_writable(db),
+                }
+            )
+        return out
+
     def handle_set(self, db: int | str, payload: str) -> bool:
-        """Zápis z MQTT `<prefix>/set/<db>`: kontrola povolení a rozsahu, zápis, ověření, nový snímek."""
+        """Zápis z MQTT `<prefix>/set/<db>`: kontrola povolení a rozsahu, zápis, ověření, nový snímek.
+
+        `<prefix>/set/eeprom_override` s `1`/`0` zapne/vypne dočasné obejití denního limitu EEPROM
+        (jen s `eeprom_override_allowed=True`).
+        """
+        if str(db).strip() == EEPROM_OVERRIDE_KEY:
+            return self._set_override(payload)
         try:
             db = int(db)
         except (TypeError, ValueError):
@@ -195,12 +314,19 @@ class SpiralaBridge:
         if db not in self.allowed_set:
             logger.warning("[set] register %d is not allowed", db)
             return False
+        if db in Spirala.SERVICE_CONSTANTS and not self.allow_service:
+            logger.warning("[set] register %d is a service register (allow_service is off)", db)
+            return False
         try:
             value = float(str(payload).strip())
         except ValueError:
             logger.warning("[set] non-numeric payload %r for db %d", payload, db)
             return False
-        lo, hi = self.set_limits.get(db, (-math.inf, math.inf))
+        rng = self.limits_for(db)
+        if rng is None:
+            logger.warning("[set] db %d has no known range and no full dump yet – rejected", db)
+            return False
+        lo, hi = rng
         if not math.isfinite(value) or not lo <= value <= hi:
             logger.warning("[set] rejected db %d = %r (allowed %s–%s)", db, payload, lo, hi)
             return False

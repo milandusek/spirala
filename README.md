@@ -33,7 +33,7 @@ nespouštějte vedle něj druhý; použijte [vložení mostu do vlastní aplikac
 Python 3.10 nebo novější:
 
 ```bash
-pip install "spirala[mqtt] @ git+https://github.com/milandusek/spirala@v0.1.0"
+pip install "spirala[mqtt] @ git+https://github.com/milandusek/spirala@v0.1.1"
 ```
 
 Bez `[mqtt]` se nainstaluje jen ovladač a příkazy `read`, `dump` a `set`.
@@ -92,7 +92,7 @@ WantedBy=multi-user.target
 docker run -d --name spirala --restart unless-stopped \
   -e SPIRALA_MQTT_PASSWORD=... -v spirala-state:/data python:3.12-slim \
   sh -c 'apt-get update -qq && apt-get install -y -qq git >/dev/null && \
-         pip install -q "spirala[mqtt] @ git+https://github.com/milandusek/spirala@v0.1.0" && \
+         pip install -q "spirala[mqtt] @ git+https://github.com/milandusek/spirala@v0.1.1" && \
          spirala --host 10.0.0.20 mqtt --mqtt-host broker.local --mqtt-user spirala \
          --state-file /data/state.json'
 ```

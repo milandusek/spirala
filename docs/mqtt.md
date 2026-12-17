@@ -10,6 +10,8 @@ v Home Assistantu a přijímá zápisy. Všechny topiky začínají prefixem (`-
 | `<prefix>` | ven, retained | snímek (JSON), každých `--interval` s (výchozí 10) |
 | `<prefix>/status` | ven, retained | `online` / `offline` (LWT i po 3 po sobě jdoucích výpadcích Modbusu) |
 | `<prefix>/set/<db>` | dovnitř | nová hodnota registru jako text, např. `21.5` |
+| `<prefix>/set/eeprom_override` | dovnitř | `1` / `0`: dočasné obejití denního limitu EEPROM (jen s `--eeprom-override`) |
+| `<prefix>/parameters` | ven, retained | všechny parametry s hodnotou a mezemi, po každém plném výpisu |
 | `homeassistant/sensor/spirala_heatpump/<klíč>/config` | ven, retained | HA discovery |
 
 ## Snímek
@@ -29,13 +31,17 @@ v Home Assistantu a přijímá zápisy. Všechny topiky začínají prefixem (`-
 | `error_code`, `error_text`, `stop_reason_code`, `stop_reason_text` | chyba a důvod nezapnutí |
 | `hdo`, `inputs`, `relays`, `raw_status` | vstupy, sepnutá relé, surové stavové registry |
 | `eeprom_writes_today` | kolik zápisů do EEPROM dnes proběhlo |
+| `eeprom_override`, `eeprom_override_until` | zda platí obejití limitu EEPROM a do kdy (UTC) |
 
 ## Zápis (`<prefix>/set/<db>`)
 
-- Povolené registry: 8, 18–22, 40–45, 51, 52, 56–60. Ostatní (včetně strmosti a posunu křivky)
-  se přes MQTT zapsat nedají – nastavují se na stroji nebo přes `spirala set`.
-- Rozsahy: db 8 20–100 %, db 18/19 10–55 °C, db 20 20–55 °C, db 21/22 10–35 °C; konstanty podle
-  [mapy registrů](registry.md).
+- Povolené registry: 8, 18–22, 40–45, 51, 52, 56–60. S `--allow-all` všechny pojmenované parametry
+  (db 40–168) kromě servisních (PID, ochrany, kompresor, konfigurace čidel); ty povolí až
+  `--allow-service`. Zapnout servisní parametry má smysl jen tomu, kdo ví, co mění.
+- Rozsahy: db 8 20–100 %, db 18/19 10–55 °C, db 20 20–55 °C, db 21/22 10–35 °C. Konstanty mají meze
+  z tabulky „konstanty řada F“ protokolu výrobce, zúžené mapou knihovny (`spirala.limits`). Kde protokol
+  mez neuvádí, smí se hodnota změnit nejvýš o ±50 % proti poslednímu plnému výpisu (aspoň o 5 kroků);
+  dokud výpis není, zápis se odmítne.
 - Když registr hodnotu už má, nic se nezapisuje. Jinak zápis, ověření zpětným čtením (u EEPROM až 9 s)
   a při neshodě ještě jeden pokus. Po úspěchu se hned pošle nový snímek.
 - Nejvýš 2 zprávy naráz a pak 1 za 2 s; další se zahodí. Retained zprávy na `<prefix>/set/#` se ignorují.
@@ -46,6 +52,16 @@ Registry db 20–22 a všechny konstanty (db 40+) se ukládají do EEPROM stroje
 přepisů. Most proto počítá zápisy za den (místní čas, `--tz`) a nad limit (`--eeprom-max`, výchozí 6)
 další odmítne. Počet se ukládá do `--state-file`, takže přežije restart. Návrat na ekvitermní
 řízení (db 41 = 2) a obnova po výpadku proudu projdou vždy, ale počítají se.
+
+S `--eeprom-override` jde limit dočasně obejít zprávou `1` na `<prefix>/set/eeprom_override`: na
+1 hodinu projdou všechny zápisy, dál se počítají a logují. Zpráva `0` obejití hned vypne. Bez
+přepínače se zpráva odmítne, takže limit nejde vypnout jen přes MQTT.
+
+## Parametry pro panel
+
+Po každém plném výpisu most pošle retained `<prefix>/parameters`: seznam
+`{db, name, description, unit, value, min, max, step, bool, service, writable}` pro všech 116
+pojmenovaných parametrů. `writable` odpovídá nastavení mostu (`--allow-all`, `--allow-service`).
 
 ## Obnova po výpadku proudu
 

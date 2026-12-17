@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "spirala"
-version = "0.1.0"
+version = "0.1.1"
 description = "Neoficiální ovladač, CLI a MQTT most pro tepelná čerpadla Spirála (Modbus)"
 readme = "README.md"
 license = "MIT"

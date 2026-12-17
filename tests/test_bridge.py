@@ -49,7 +49,7 @@ def test_poll_publishes_retained_snapshot_with_eeprom_count(bridge, published):
 def test_on_connect_online_and_discovery(bridge, published):
     bridge.on_connect()
     assert published[0] == ("spirala/status", "online", True)
-    assert len(published) == 1 + 27
+    assert len(published) == 1 + 28
     assert all(r for _, _, r in published)
     assert bridge.availability_topic == "spirala/status" and bridge.set_topic_filter == "spirala/set/#"
 
@@ -144,7 +144,7 @@ def test_custom_prefix_and_discovery_status(fake_client, published):
     b = _make(fake_client, published, prefix="energy/heating/spirala", discovery="status")
     b.on_connect()
     assert published[0] == ("energy/heating/spirala/status", "online", True)
-    assert len(published) == 1 + 9
+    assert len(published) == 1 + 10
 
 
 def test_write_unwritable_eeprom_register_keeps_budget(bridge, fake_client):

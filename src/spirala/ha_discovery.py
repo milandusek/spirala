@@ -54,6 +54,7 @@ STATUS_SENSORS = [
     ("eeprom_writes_today", "Spirála zápisy EEPROM dnes", None, None, "measurement"),
     ("relays", "Spirála sepnutá relé", None, None, None),
     ("inputs", "Spirála aktivní vstupy", None, None, None),
+    ("eeprom_override", "Spirála obejití limitu EEPROM", None, None, None),
 ]
 
 

@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 
-from spirala.bridge import OFFLINE, SpiralaBridge
+from spirala.bridge import DEFAULT_ALLOWED_SET, OFFLINE, SpiralaBridge
 from spirala.connection import LockedExecutor, make_client
 
 logger = logging.getLogger(__name__)
@@ -91,6 +91,21 @@ def _every(interval: float, fn: Callable[[], object], stop: threading.Event, del
     return t
 
 
+def bridge_kwargs(args) -> dict:
+    """Volby `SpiralaBridge` z argumentů příkazu `spirala mqtt`."""
+    return {
+        "unit": args.unit,
+        "prefix": args.prefix,
+        "eeprom_max_per_day": args.eeprom_max,
+        "tz": args.tz,
+        "state_path": args.state_file,
+        "discovery": args.discovery,
+        "allowed_set": "all" if args.allow_all else DEFAULT_ALLOWED_SET,
+        "allow_service": args.allow_service,
+        "eeprom_override_allowed": args.eeprom_override,
+    }
+
+
 def run_service(args) -> int:
     try:
         import paho.mqtt.client as mqtt
@@ -112,16 +127,7 @@ def run_service(args) -> int:
         )
     )
     mqttc = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=args.mqtt_client_id)
-    bridge = SpiralaBridge(
-        executor,
-        _publisher(mqttc),
-        unit=args.unit,
-        prefix=args.prefix,
-        eeprom_max_per_day=args.eeprom_max,
-        tz=args.tz,
-        state_path=args.state_file,
-        discovery=args.discovery,
-    )
+    bridge = SpiralaBridge(executor, _publisher(mqttc), **bridge_kwargs(args))
     password = args.mqtt_password or os.environ.get("SPIRALA_MQTT_PASSWORD")
     if args.mqtt_user:
         mqttc.username_pw_set(args.mqtt_user, password)
