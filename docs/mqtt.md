@@ -42,7 +42,7 @@ v Home Assistantu a přijímá zápisy. Všechny topiky začínají prefixem (`-
   z tabulky „konstanty řada F“ protokolu výrobce, zúžené mapou knihovny (`spirala.limits`). Kde protokol
   mez neuvádí, smí se hodnota změnit nejvýš o ±50 % proti poslednímu plnému výpisu (aspoň o 5 kroků);
   dokud výpis není, zápis se odmítne.
-- Když registr hodnotu už má, nic se nezapisuje. Jinak zápis, ověření zpětným čtením (u EEPROM až 9 s)
+- Když registr hodnotu už má, nic se nezapisuje. Jinak zápis, ověření zpětným čtením (běžný registr až 4,5 s, EEPROM až 9 s)
   a při neshodě ještě jeden pokus. Po úspěchu se hned pošle nový snímek.
 - Nejvýš 2 zprávy naráz a pak 1 za 2 s; další se zahodí. Retained zprávy na `<prefix>/set/#` se ignorují.
 

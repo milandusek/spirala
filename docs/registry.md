@@ -37,7 +37,8 @@ přenastavit. Knihovna db 150 záměrně nezapisuje (`spirala set 150` skončí 
 - **Posun křivky (db 135, 138) je se znaménkem**: −1,0 je v registru 254 (bajt 0xFE), −3,0 je 250.
 - **Výpadek napájení stroje** vynuluje proměnné db 18, 20 a 21 (žádané teploty); konstanty zůstanou.
   V ekvitermním režimu pak stroj s db 21 = 0 netopí. Služba `spirala mqtt` je obnoví z db 133 a db 51.
-- **Zápis se projeví zpožděně**: běžný registr za 0,8–1,3 s, registr v EEPROM i za víc než 1,5 s.
+- **Zápis se projeví zpožděně**: běžný registr za 0,8–1,3 s, v provozu (12/2026) u db 8 často až za 2–3 s;
+  registr v EEPROM i za víc než 1,5 s.
   Knihovna proto po zápisu čte opakovaně, než zápis zopakuje.
 - **Stroj desetinné hodnoty kvantuje** (49,90 se přečte jako 49,887); ověření zápisu má toleranci 1/32.
 - **db 14 (teplota výstupu kompresoru)** je v registru poloviční; knihovna ji násobí dvěma.

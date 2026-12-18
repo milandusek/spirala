@@ -52,6 +52,7 @@ _OFF = frozenset({"0", "off", "false"})
 VERIFY_TOLERANCE = 1 / 32
 VERIFY_INTERVAL_S = 1.5
 VERIFY_POLLS_EEPROM = 6  # zápis EEPROM registru se promítne za > 1,5 s
+VERIFY_POLLS_VARIABLE = 3  # proměnné (např. db 8) se promítají 1–3 s; přepisovat až po 4,5 s
 WRITE_ATTEMPTS = 2
 _DISCRETE_FLAGS = frozenset({"u8", "u16", "i8", "bool"})
 
@@ -387,7 +388,7 @@ class SpiralaBridge:
             same = False
         if same:
             return True
-        polls = VERIFY_POLLS_EEPROM if db in EEPROM_DBS else 1
+        polls = VERIFY_POLLS_EEPROM if db in EEPROM_DBS else VERIFY_POLLS_VARIABLE
         for attempt in range(1, WRITE_ATTEMPTS + 1):
             if not self._eeprom_take(db, value, critical):
                 return False

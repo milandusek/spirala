@@ -1,5 +1,10 @@
 # Změny
 
+## 0.1.2 – 2026-12-18
+
+- Ověření zápisu běžného registru (např. db 8) čeká až 3 × 1,5 s, než zapíše znovu. Stroj se
+  v provozu promítal za 2–3 s, takže se většina zápisů zbytečně opakovala a část se hlásila jako chyba.
+
 ## 0.1.1 – 2026-12-17
 
 - MQTT most: volitelně zápis všech pojmenovaných parametrů (`allowed_set="all"`, `--allow-all`)

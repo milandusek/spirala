@@ -338,3 +338,49 @@ def test_availability_publishes_are_serialized_under_poll_lock(fake_client):
     fail = False
     b.poll()
     assert locked_states == [("online", True), ("offline", True), ("online", True)]
+
+
+class _SlowApplyClient:
+    """Zápis se v registru projeví až po `delay_reads` čteních (stroj db 8 aplikuje se zpožděním)."""
+
+    def __init__(self, inner, delay_reads):
+        self.inner, self.delay_reads, self.pending = inner, delay_reads, None
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+    def write_register(self, address, value, slave=0):
+        self.inner.writes.append((address, value))
+        self.pending = [address, value, self.delay_reads]
+        return _Ok([value])
+
+    def read_holding_registers(self, address, count, slave=0):
+        if self.pending:
+            if self.pending[2] <= 0:
+                self.inner.regs[self.pending[0]] = self.pending[1]
+                self.pending = None
+            else:
+                self.pending[2] -= 1
+        return self.inner.read_holding_registers(address, count, slave)
+
+
+def test_variable_write_waits_for_slow_apply_without_rewrite(fake_client, published):
+    fake_client.regs[8] = 64 * 256  # 64 %
+    slow = _SlowApplyClient(fake_client, delay_reads=2)  # 2 ověřovací čtení ještě vidí starou hodnotu
+    b = SpiralaBridge(lambda fn, prio: fn(slow), lambda *a: None, verify_sleep=lambda s: None)
+    assert b.write(8, 50.0) is True
+    assert fake_client.writes == [(8, 50 * 256)]  # bez zbytečného druhého zápisu
+
+
+def test_variable_write_still_retries_when_never_applied(bridge, fake_client):
+    fake_client.accept_writes = False
+    assert bridge.write(8, 50.0) is False
+    assert len(fake_client.writes) == 2
+
+
+class _Ok:
+    def __init__(self, registers):
+        self.registers = registers
+
+    def isError(self):
+        return False
